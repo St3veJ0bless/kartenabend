@@ -66,7 +66,7 @@ p{margin:0}.note{color:var(--soft);font-size:15px}
 .mau{background:#ff9d1c;color:#2b1700}.mau[aria-pressed=true]{background:#25894a;color:#fff}.hot{background:#cf2f2a;color:#fff}
 .hand{padding:16px 10px 6px;max-height:42dvh;overflow-y:auto;overflow-x:hidden}
 .hrow{display:flex;justify-content:center;padding-left:var(--ov)}.hrow .card{margin-left:calc(var(--ov)*-1)}.hrow+.hrow{margin-top:calc(var(--w)*-.5)}
-.hand button.card{cursor:pointer;transition:translate .15s}.my .hand .card.no{filter:brightness(.68) saturate(.7)}.my .hand .card.ok{translate:0 -9px}
+.hand button.card{cursor:pointer;transition:translate .15s}.my .hand .card.no{filter:brightness(.68) saturate(.7)}.my .hand .card.ok{translate:0 -9px}.hand .card.throw{translate:0 -9px;box-shadow:0 0 0 4px #ff9d1c,0 3px 9px #0005}
 .zone{display:flex;justify-content:center;gap:9px;align-items:flex-start}.zone.center{align-items:center}
 .pilecol{position:relative;width:var(--w);background:none;padding:0;border-radius:calc(var(--w)*.15);display:block;min-height:calc(var(--w)*1.46)}
 .pilecol .card{display:grid}.pilecol .card+.card{margin-top:calc(var(--w)*-1.13)}
@@ -199,15 +199,18 @@ GAMES.mau={
  options:[{k:'cards',label:'Karten zu Beginn',choices:[5,7,10],def:7},
   {k:'stack',label:'+2 und +4 stapeln',hint:'Wer kontert, gibt die Strafkarten weiter.',def:false},
   {k:'until',label:'Ziehen, bis es passt',hint:'Sonst wird nur eine Karte gezogen.',def:false},
+  {k:'jump',label:'Einwerfen',hint:'Wer genau die gleiche Karte hat, darf sie jederzeit legen, auch außer der Reihe.',def:true},
   {k:'free4',label:'+4 immer erlaubt',hint:'Sonst nur, wenn dir die aktuelle Farbe fehlt.',def:false}],
  full(){const d=[];for(const c of'rygb'){d.push(c+'0');for(const v of'123456789SRD')d.push(c+v,c+v)}for(let i=0;i<4;i++)d.push('W','F');return d},
  deal(g){g.deck=shuffle(g,this.full());g.hands=Array.from({length:g.n},()=>g.deck.splice(-g.opt.cards));
   while(!/\d/.test(g.deck.at(-1)))g.deck.unshift(g.deck.pop());
   g.pile=[g.deck.pop()];g.col=g.pile[0][0];g.dir=1;g.drew=null;g.pend=0;g.open=null},
+ // Einwerfen: gleiche Farbe UND gleiche Zahl oder gleiches Zeichen wie die oberste Karte
+ jump(g,s){const c=g.pile.at(-1);return g.opt.jump&&g.win==null&&g.turn!==s&&c[1]&&g.hands[s]?.includes(c)?c:null},
  fit(g,s,c){const top=g.pile.at(-1);if(SPEC[c])return!g.pend||c==='N'||c==='Z';if(g.pend)return c==='F'||c[1]==='D'&&top[1]==='D';if(c==='W')return true;
   if(c==='F')return g.opt.free4||!g.hands[s].some(x=>x[1]&&x[0]===g.col);return c[0]===g.col||c[1]===top[1]},
  moves(g,s){const o=[];if(g.win!=null)return o;if(g.open===s)o.push({t:'say'});else if(g.open!=null)o.push({t:'catch'});
-  if(g.turn!==s)return o;
+  if(g.turn!==s){const c=this.jump(g,s);if(c)o.push({t:'play',c});return o}
   for(const c of new Set(g.drew?[g.drew]:g.hands[s]))if(this.fit(g,s,c)){if(c[1])o.push({t:'play',c});else for(const col of'rygb')o.push({t:'play',c,col})}
   o.push({t:g.drew?'pass':'draw'});return o},
  take(g,s,n){const got=[],big=n>9,w=g.wait?.[s];if(w?.length&&n>0){const c=w.shift();g.hands[s].push(c);got.push(c);n--}while(n-->0){if(!g.deck.length){const top=g.pile.pop();g.deck=shuffle(g,g.pile.filter(c=>!SPEC[c]));g.pile=[top]}if(!g.deck.length&&big&&g.hands.flat().length<1200)g.deck=shuffle(g,this.full());if(!g.deck.length)break;const c=g.deck.pop();g.hands[s].push(c);got.push(c)}return got},
@@ -223,6 +226,7 @@ GAMES.mau={
   if(m.t==='draw'){if(g.pend){this.take(g,s,g.pend);g.pend=0;return this.next(g)}
    let c;do{c=this.take(g,s,1)[0]}while(c&&g.opt.until&&!this.fit(g,s,c));
    if(c&&this.fit(g,s,c))g.drew=c;else this.next(g);return}
+  g.turn=s; // nach dem Einwerfen geht es bei dieser Person weiter
   h.splice(h.indexOf(m.c),1);g.pile.push(m.c);g.col=m.c[1]?m.c[0]:m.col;g.drew=null;
   if(!h.length){g.win=s;return}
   if(m.c==='L')g.pile.unshift(...h.splice(1));
@@ -238,7 +242,7 @@ GAMES.mau={
   const m=ms.map(m=>[val(m),m]).sort((a,b)=>b[0]-a[0])[0][1];return{...m,say:h.length===2&&Math.random()>.12}},
  sample:()=>mauCard('b7')+mauCard('F'),
  goal:'Wer zuerst alle Karten los ist, gewinnt.',
- rules:`<ul><li>Lege eine Karte mit gleicher Farbe, gleicher Zahl oder gleichem Zeichen. Eine Farbwahl passt immer.</li><li>Passt nichts, zieh eine Karte. Passt sie, darfst du sie gleich legen.</li><li><b>Aussetzen:</b> Der Nächste ist nicht dran. <b>Richtungswechsel:</b> Es geht andersherum, zu zweit bist du gleich noch mal dran.</li><li><b>+2 und +4:</b> Der Nächste zieht und setzt aus.</li><li><b>Mau!</b> Tippe den Knopf, <i>bevor</i> du deine vorletzte Karte legst. Vergisst du es und jemand erwischt dich, ziehst du 2 Karten.</li></ul>`,
+ rules:`<ul><li>Lege eine Karte mit gleicher Farbe, gleicher Zahl oder gleichem Zeichen. Eine Farbwahl passt immer.</li><li>Passt nichts, zieh eine Karte. Passt sie, darfst du sie gleich legen.</li><li><b>Aussetzen:</b> Der Nächste ist nicht dran. <b>Richtungswechsel:</b> Es geht andersherum, zu zweit bist du gleich noch mal dran.</li><li><b>+2 und +4:</b> Der Nächste zieht und setzt aus.</li><li><b>Mau!</b> Tippe den Knopf, <i>bevor</i> du deine vorletzte Karte legst. Vergisst du es und jemand erwischt dich, ziehst du 2 Karten.</li><li><b>Einwerfen</b> (abschaltbar): Hast du genau die gleiche Karte wie die oberste, also gleiche Farbe und gleiche Zahl oder gleiches Zeichen, darfst du sie sofort legen, auch wenn du nicht dran bist. Danach geht es bei dir weiter. Schwarze Karten kann man nicht einwerfen.</li></ul>`,
  chip(g,s){const n=g.hands[s].length;return{warn:n===1,html:`${n} ${n===1?'Karte':'Karten'}`}},
  table(g,me,ui){const my=g.turn===me&&g.win==null,can=my&&!g.drew,p=g.pile.slice(-4);
   return`<div class="lie"><button class="stackbtn ${can&&!this.moves(g,me).some(m=>m.t==='play')?'go':''}" data-a="card" data-t="draw" aria-label="Karte ziehen" ${can?'':'disabled'}><span class="deck3" data-spot="deck">${BACK}</span></button>
@@ -250,13 +254,13 @@ GAMES.mau={
   b.hands.forEach((h,s)=>{const n=Math.min(10,h.length-a.hands[s].length+(m.t==='play'&&s===m.s?1:0));for(let i=0;i<n;i++)o.push({from:'deck',to:seat(s),card:BACK,at:t+i*75})});return o},
  mine(g,me,ui){const h=[...g.hands[me]].sort((a,b)=>this.ord(a)-this.ord(b)),n=h.length,ok=new Set(this.moves(g,me).filter(m=>m.t==='play').map(m=>m.c));
   const W=Math.min(innerWidth,620)-24,per=n<=8?Math.max(n,1):n<=20?Math.ceil(n/Math.ceil(n/10)):n<=40?12:16,w=n<=8?64:n<=20?56:n<=40?48:40,ov=per>1?Math.max(-6,w-(W-w)/(per-1)):0;let o='';
-  for(let i=0;i<n;i+=per)o+=`<div class="hrow">${h.slice(i,i+per).map(c=>mauCard(c,`class="${ok.has(c)?'ok':'no'}" data-a="card" data-t="play" data-c="${c}" data-spot="h:${c}"`,'button')).join('')}</div>`;
+  for(let i=0;i<n;i+=per)o+=`<div class="hrow">${h.slice(i,i+per).map(c=>mauCard(c,`class="${ok.has(c)?g.turn===me?'ok':'throw':'no'}" data-a="card" data-t="play" data-c="${c}" data-spot="h:${c}"`,'button')).join('')}</div>`;
   return`<div class="hand" data-spot="hand" style="--w:${w}px;--ov:${ov.toFixed(1)}px">${o}</div>`},
  ord:c=>SPEC[c]?95:c==='W'?90:c==='F'?91:'rygb'.indexOf(c[0])*20+'0123456789SRD'.indexOf(c[1]),
  acts(g,me,ui,name){const my=g.turn===me,h=g.hands[me].length;let o='';if(g.win!=null)return o;
   if(my&&g.drew)o+='<button class="main" data-a="card" data-t="pass">Behalten</button>';
   if(g.open===me)o+='<button class="mau" data-a="card" data-t="say">Mau!</button>';
-  else if(my&&h===2)o+=`<button class="mau" data-a="card" data-t="mau" aria-pressed="${!!ui.say}">${ui.say?'Mau gesagt':'Mau!'}</button>`;
+  else if((my||this.jump(g,me))&&h===2)o+=`<button class="mau" data-a="card" data-t="mau" aria-pressed="${!!ui.say}">${ui.say?'Mau gesagt':'Mau!'}</button>`;
   if(g.open!=null&&g.open!==me)o+=`<button class="hot" data-a="card" data-t="catch">${esc(name(g.open))} erwischen</button>`;return o},
  tap(g,me,d,ui){if(d.t==='mau'){ui.say=!ui.say;return}if(d.t!=='play')return{t:d.t};
   if(!this.moves(g,me).some(m=>m.c===d.c)){if(g.turn===me)toast(g.drew?'Nur die gezogene Karte geht jetzt.':d.c==='F'?'+4 geht nur, wenn dir die aktuelle Farbe fehlt.':'Diese Karte passt nicht.');return}
@@ -265,7 +269,7 @@ GAMES.mau={
  text(a,m,b,N){const w=N(m.s),got=s=>b.hands[s].length-a.hands[s].length,k=n=>n===1?'1 Karte':n+' Karten';
   if(m.t==='say')return`${w}: Mau!`;if(m.t==='catch')return`${w} hat ${N(a.open)} erwischt. Strafe: 2 Karten, weil das Mau fehlte.`;
   if(m.t==='pass')return`${w}: Karte behalten.`;if(m.t==='draw')return`${w} zieht ${k(got(m.s))}.`;
-  let t=`${w}: ${mauName(m.c)}${m.col?', gewünscht ist '+COL[m.col]:''}.`;if(b.win!=null)return t;
+  let t=`${w}${a.turn!==m.s?' wirft ein':''}: ${mauName(m.c)}${m.col?', gewünscht ist '+COL[m.col]:''}.`;if(b.win!=null)return t;
   const nx=(m.s+b.dir+a.n)%a.n;if(m.c[1]==='S'||m.c[1]==='R'&&a.n===2)t+=` ${N(nx)} setzt aus.`;
   if(m.c==='A')t+=' Alle anderen ziehen 5.';if(m.c==='L')t+=` Nur noch 1 Karte übrig!`;if(m.c==='X')t+=` ${N(a.hands.findIndex((h,i)=>i!==m.s&&b.hands[m.s].length===h.length&&h.every((c,j)=>c===b.hands[m.s][j])))} muss die Hand hergeben!`;
   if('FNZ'.includes(m.c)||m.c[1]==='D')t+=b.pend?` ${b.pend} Karten drohen.`:` ${N(nx)} zieht ${got(nx)} und setzt aus.`;
@@ -348,7 +352,7 @@ function runBots(d){let k=0;while(d.game.win==null&&d.seats[d.game.turn]==='bot'
 const $=id=>document.getElementById(id);
 const store={get(k){try{return JSON.parse(localStorage.getItem('kartenabend:'+k))}catch(e){return null}},set(k,v){try{v===null?localStorage.removeItem('kartenabend:'+k):localStorage.setItem('kartenabend:'+k,JSON.stringify(v))}catch(e){}}};
 let pid=store.get('pid');if(!pid){pid=rid();store.set('pid',pid)}
-let L=null,people=[],mode=null,code=null,G=null,ui={},viewer=-1,busy=false,running=false,unsub=[],feed=[],session=0,ended=null;
+let L=null,people=[],mode=null,code=null,G=null,ui={},viewer=-1,busy=false,running=false,unsub=[],feed=[],session=0,ended=null,want=null;
 let toastT;function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;try{e.hidePopover();e.showPopover()}catch(x){}clearTimeout(toastT);toastT=setTimeout(()=>{try{e.hidePopover()}catch(x){}e.hidden=true},3200)}
 function modal(h){const d=$('dlg');d.innerHTML=h;if(!d.open)d.showModal();d.scrollTop=0}
 const shut=()=>{if($('dlg').open)$('dlg').close()};
@@ -453,7 +457,7 @@ function draw(){if(!G||!L)return;show('game');const g=GAMES[G.game],m=me(),my=G.
  $('seats').hidden=!!g.round;$('game').classList.toggle('round',!!g.round);$('table').innerHTML=g.round?ring(g,m):g.table(G,m,ui);const hy=document.querySelector('.hand')?.scrollTop||0;$('mine').className=my?'my':'';$('mine').innerHTML=m>=0?g.mine(G,m,ui):'<p class="note" style="text-align:center;padding:14px">Du schaust zu. Im Menü kannst du einen Computer ablösen.</p>';
  if(document.querySelector('.hand'))document.querySelector('.hand').scrollTop=hy;
  $('acts').innerHTML=(m>=0?g.acts(G,m,ui,seatName):'')+(G.win!=null&&!running?'<button class="main" data-a="again">Noch eine Runde</button><button class="line" data-a="tolobby">Zur Lobby</button>':'');
- if(!running&&G.win==null){const last=feed.at(-1);$('say').textContent=my?(g.hint&&(ui.sel||!last)?g.hint(ui):(last&&!ui.sel?last+' ':'')+'Du bist dran.'):(last?last+' ':'')+seatName(G.turn)+' ist dran.'}}
+ if(!running&&G.win==null){const last=feed.at(-1);$('say').textContent=my?(g.hint&&(ui.sel||!last)?g.hint(ui):(last&&!ui.sel?last+' ':'')+'Du bist dran.'):(last?last+' ':'')+seatName(G.turn)+' ist dran.'+(m>=0&&g.jump?.(G,m)?' Du kannst einwerfen!':'')}}
 async function sync(){if(running)return;running=true;const ses=session;let first=false;
  try{while(L&&L.game&&ses===session){const T=L.game;
   if(!G||G.id!==T.id){shut();ui={};feed=[];ended=null;$('gate').hidden=true;first=store.get('seen')!==T.id;store.set('seen',T.id);if(mode==='local'&&first)viewer=-1;if(mode==='local'&&humans()===1)viewer=L.seats.findIndex(x=>x!=='bot');
@@ -461,7 +465,7 @@ async function sync(){if(running)return;running=true;const ses=session;let first
   const miss=T.mc-G.mc;if(miss<=0){G=T;break}if(miss>T.log.length||document.hidden){G=T;break}
   await step(T.log[T.log.length-miss],miss)}}
  catch(e){console.error(e);if(L)G=L.game}
- running=false;if(ses!==session||!L||!L.game)return;if(L.game.mc!==G.mc||L.game.id!==G.id)return sync();ui.sel=null;if(G.turn!==me())ui.say=false;draw();after()}
+ running=false;if(ses!==session||!L||!L.game)return;if(L.game.mc!==G.mc||L.game.id!==G.id)return sync();ui.sel=null;if(G.turn!==me())ui.say=false;draw();after();if(want){const c=want;want=null;if(GAMES[G.game].jump?.(G,me())===c)act({t:'play',c,say:!!ui.say})}}
 // Lässt Karten in einem Bogen über den Tisch fliegen und sich dabei drehen
 function soar(list){let end=0;const top=list.some(f=>f.to==='top')&&document.querySelector('[data-spot="top"] .card:last-child');if(top)top.style.opacity=0;
  const pos=(r,k)=>({x:r.left+r.width/2,y:r.top+r.height/2,k});const size=(n,r)=>n==='top'||n[0]==='h'&&n!=='hand'?r.width/60:n==='deck'?1:n==='hand'?1:.5;
@@ -507,7 +511,7 @@ const A={create,join(){const n=nick();if(!n)return;const c=$('code').value.toUpp
  again(){shut();commit(d=>{if(d.game?.win!=null)begin(d)})},tolobby(){shut();commit(d=>{d.status='lobby';d.game=null;d.seats=[]})},
  asklobby(){modal('<h2>Spiel für alle abbrechen?</h2><p>Der Spielstand geht verloren.</p><div class="two"><button class="line" data-a="close">Weiterspielen</button><button class="hot" data-a="tolobby">Abbrechen</button></div>')},
  ungate(b){viewer=+b.dataset.n;store.set('local',{L,people,viewer});$('gate').hidden=true;draw()},
- card(b){if(running||busy||!G||me()<0)return;const m=GAMES[G.game].tap(G,me(),b.dataset,ui);if(m){shut();act(m)}else draw()},
+ card(b){if(running&&!busy&&G&&b.dataset.t==='play'&&GAMES[G.game].jump?.(G,me())===b.dataset.c)want=b.dataset.c;if(running||busy||!G||me()<0)return;const m=GAMES[G.game].tap(G,me(),b.dataset,ui);if(m){shut();act(m)}else draw()},
  unlocktroll(){if($('trollCode').value.trim()===String(TROLL_CODE)){trollOk=true;panel()}else{shut();toast('Falscher Code.')}},fx(b){troll(b.dataset.k)},fxstop(){if(victim==='me'){stopFx();note('Gestoppt.')}else troll('stop')},gift(b){gift(b.dataset.k)}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a]?.(b)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'){const a={code:'join',addname:'add',trollCode:'unlocktroll'}[e.target.id];if(a){e.preventDefault();A[a](e.target)}}});
