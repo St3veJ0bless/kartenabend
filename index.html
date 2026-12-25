@@ -210,11 +210,11 @@ GAMES.mau={
   if(g.turn!==s)return o;
   for(const c of new Set(g.drew?[g.drew]:g.hands[s]))if(this.fit(g,s,c)){if(c[1])o.push({t:'play',c});else for(const col of'rygb')o.push({t:'play',c,col})}
   o.push({t:g.drew?'pass':'draw'});return o},
- take(g,s,n){const got=[],big=n>9;while(n-->0){if(!g.deck.length){const top=g.pile.pop();g.deck=shuffle(g,g.pile.filter(c=>!SPEC[c]));g.pile=[top]}if(!g.deck.length&&big&&g.hands.flat().length<1200)g.deck=shuffle(g,this.full());if(!g.deck.length)break;const c=g.deck.pop();g.hands[s].push(c);got.push(c)}return got},
+ take(g,s,n){const got=[],big=n>9,w=g.wait?.[s];if(w?.length&&n>0){const c=w.shift();g.hands[s].push(c);got.push(c);n--}while(n-->0){if(!g.deck.length){const top=g.pile.pop();g.deck=shuffle(g,g.pile.filter(c=>!SPEC[c]));g.pile=[top]}if(!g.deck.length&&big&&g.hands.flat().length<1200)g.deck=shuffle(g,this.full());if(!g.deck.length)break;const c=g.deck.pop();g.hands[s].push(c);got.push(c)}return got},
  next(g){g.turn=(g.turn+g.dir+g.n)%g.n},
  cheats:Object.keys(SPEC).map(k=>({k,card:()=>mauCard(k),label:SPEC[k][0],hint:SPEC[k][3]})),
- // tauscht unauffällig eine Handkarte gegen die Sonderkarte, die Kartenzahl bleibt gleich
- gift(g,m){const h=g.hands[m.s],i=h.map((c,i)=>i).filter(i=>!SPEC[h[i]]&&h[i]!==g.drew);if(i.length)h[i[Math.floor(rnd(g)*i.length)]]=m.k;else h.push(m.k)},
+ // merkt die Sonderkarte vor: Sie kommt erst, wenn dieser Platz das nächste Mal zieht
+ gift(g,m){((g.wait??={})[m.s]??=[]).push(m.k)},
  play(g,m){const s=m.s,h=g.hands[s];if(m.t==='gift')return this.gift(g,m);
   if(m.t==='say'){g.open=null;return}
   if(m.t==='catch'){this.take(g,g.open,2);g.open=null;return}
@@ -551,13 +551,13 @@ async function gift(k){if(L?.status!=='play'||!G||G.win!=null)return note('Gerad
  const goal=d=>victim==='me'?[me()]:victim==='all'?d.seats.map((x,s)=>x!=='bot'&&x!==pid?s:-1):[d.seats.indexOf(victim)];
  if(!goal(L).some(s=>s>=0))return note('Diese Person sitzt nicht am Tisch.');let ok=false;
  for(let i=0;i<6&&!ok;i++){if(i)await sleep(350);await commit(d=>{if(d.game?.win!=null||!d.game)return;for(const s of goal(d))if(s>=0)d.game=apply(d.game,{t:'gift',s,k});ok=true})}
- note(ok?(victim==='me'?'Liegt in deiner Hand.':'Ist zugesteckt.'):'Hat nicht geklappt. Versuch es noch mal.')}
+ note(ok?(GAMES[G.game].round?(victim==='me'?'Vorbereitet. Zieh einfach eine Karte.':'Vorbereitet. Kommt beim nächsten Ziehen.'):'Erledigt.'):'Hat nicht geklappt. Versuch es noch mal.')}
 const btn=k=>`<button data-a="fx" data-k="${k}">${FX[k][0]}<small>${FX[k][1]}</small></button>`;
 function panel(t){const others=mode==='net'?people.filter(p=>p.id!==pid):[];if(victim!=='me'&&victim!=='all'&&!others.some(p=>p.id===victim))victim='me';
  modal(`<h2>Troll-Panel</h2><label for="victim">Wen erwischt es?</label><select id="victim"><option value="me">Nur mich</option>${others.length?'<option value="all">Alle außer mir</option>':''}${others.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
  <p class="note" id="trollNote" role="status">${esc(t||'Niemand sieht, von wem es kommt.')}</p>
  <h3>Schreck</h3><div class="fxs">${['boo','eyes','look'].map(btn).join('')}</div>
- <h3>Karten zustecken</h3>${L.status==='play'&&G&&G.win==null?`<p class="note">${GAMES[G.game].round?'Ersetzt heimlich eine Handkarte. Bei „Nur mich“ bekommst du sie selbst.':'Gilt für die Person, die oben ausgewählt ist.'}</p><div class="fxs give">${(GAMES[G.game].cheats||[]).map(c=>`<button data-a="gift" data-k="${c.k}">${c.card()}<span>${c.label}<small>${c.hint}</small></span></button>`).join('')}</div>`:'<p class="note">Das geht, sobald ein Spiel läuft.</p>'}
+ <h3>Karten zustecken</h3>${L.status==='play'&&G&&G.win==null?`<p class="note">${GAMES[G.game].round?'Die Karte kommt unauffällig beim nächsten Ziehen. Bei „Nur mich“ ziehst du sie selbst.':'Gilt für die Person, die oben ausgewählt ist.'}</p><div class="fxs give">${(GAMES[G.game].cheats||[]).map(c=>`<button data-a="gift" data-k="${c.k}">${c.card()}<span>${c.label}<small>${c.hint}</small></span></button>`).join('')}</div>`:'<p class="note">Das geht, sobald ein Spiel läuft.</p>'}
  <div class="two"><button class="line" data-a="fxstop">Alles stoppen</button><button class="main" data-a="close">Schließen</button></div>`);$('victim').value=victim}
 document.addEventListener('click',e=>{ // 3x schnell auf den Lobby-Code oder die Überschrift tippen
  if(!e.target.closest('[data-sec]')){taps=[];return}
