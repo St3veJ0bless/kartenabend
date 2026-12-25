@@ -199,7 +199,7 @@ GAMES.mau={
  options:[{k:'cards',label:'Karten zu Beginn',choices:[5,7,10],def:7},
   {k:'stack',label:'+2 und +4 stapeln',hint:'Wer kontert, gibt die Strafkarten weiter.',def:false},
   {k:'until',label:'Ziehen, bis es passt',hint:'Sonst wird nur eine Karte gezogen.',def:false},
-  {k:'jump',label:'Einwerfen',hint:'Wer genau die gleiche Karte hat, darf sie jederzeit legen, auch außer der Reihe.',def:true},
+  {k:'jump',label:'Einwerfen',hint:'Wer genau die gleiche Karte hat, darf sie jederzeit legen. Danach geht es normal weiter.',def:true},
   {k:'free4',label:'+4 immer erlaubt',hint:'Sonst nur, wenn dir die aktuelle Farbe fehlt.',def:false}],
  full(){const d=[];for(const c of'rygb'){d.push(c+'0');for(const v of'123456789SRD')d.push(c+v,c+v)}for(let i=0;i<4;i++)d.push('W','F');return d},
  deal(g){g.deck=shuffle(g,this.full());g.hands=Array.from({length:g.n},()=>g.deck.splice(-g.opt.cards));
@@ -226,15 +226,16 @@ GAMES.mau={
   if(m.t==='draw'){if(g.pend){this.take(g,s,g.pend);g.pend=0;return this.next(g)}
    let c;do{c=this.take(g,s,1)[0]}while(c&&g.opt.until&&!this.fit(g,s,c));
    if(c&&this.fit(g,s,c))g.drew=c;else this.next(g);return}
-  g.turn=s; // nach dem Einwerfen geht es bei dieser Person weiter
+  const T=g.turn,J=T!==s,held=g.drew; // J = eingeworfen: Die Reihe bleibt, wo sie war
   h.splice(h.indexOf(m.c),1);g.pile.push(m.c);g.col=m.c[1]?m.c[0]:m.col;g.drew=null;
   if(!h.length){g.win=s;return}
   if(m.c==='L')g.pile.unshift(...h.splice(1));
   if(m.c==='A')for(let i=0;i<g.n;i++)if(i!==s)this.take(g,i,5);
   if(m.c==='X'){let k=-1;for(let i=0;i<g.n;i++)if(i!==s&&(k<0||g.hands[i].length<g.hands[k].length))k=i;[g.hands[s],g.hands[k]]=[g.hands[k],g.hands[s]]}
   else if(h.length===1&&!m.say)g.open=s;
-  const v=m.c==='F'?'F':m.c[1];if(v==='R'){g.dir*=-1;if(g.n===2)this.next(g)}if(v==='S')this.next(g);this.next(g);
-  const p=v==='D'?2:v==='F'?4:m.c==='N'?99:m.c==='Z'?10:0;if(p){if(g.opt.stack)g.pend+=p;else{this.take(g,g.turn,p);this.next(g)}}},
+  const v=m.c==='F'?'F':m.c[1];if(v==='R'){g.dir*=-1;if(g.n===2)this.next(g)}if(v==='S')this.next(g);if(!J)this.next(g);
+  const p=v==='D'?2:v==='F'?4:m.c==='N'?99:m.c==='Z'?10:0;if(p){if(g.opt.stack)g.pend+=p;else{this.take(g,g.turn,p);this.next(g)}}
+  if(J&&!p&&g.turn===T)g.drew=held},
  bot(g){const s=g.turn,h=g.hands[s],nx=g.hands[(s+g.dir+g.n)%g.n].length;if(g.open!=null&&g.open!==s&&Math.random()<.5)return{t:'catch'};
   const all=this.moves(g,s),ms=all.filter(m=>m.t==='play');if(!ms.length)return all.at(-1);
   const cnt=c=>h.filter(x=>x[1]&&x[0]===c).length;
@@ -242,7 +243,7 @@ GAMES.mau={
   const m=ms.map(m=>[val(m),m]).sort((a,b)=>b[0]-a[0])[0][1];return{...m,say:h.length===2&&Math.random()>.12}},
  sample:()=>mauCard('b7')+mauCard('F'),
  goal:'Wer zuerst alle Karten los ist, gewinnt.',
- rules:`<ul><li>Lege eine Karte mit gleicher Farbe, gleicher Zahl oder gleichem Zeichen. Eine Farbwahl passt immer.</li><li>Passt nichts, zieh eine Karte. Passt sie, darfst du sie gleich legen.</li><li><b>Aussetzen:</b> Der Nächste ist nicht dran. <b>Richtungswechsel:</b> Es geht andersherum, zu zweit bist du gleich noch mal dran.</li><li><b>+2 und +4:</b> Der Nächste zieht und setzt aus.</li><li><b>Mau!</b> Tippe den Knopf, <i>bevor</i> du deine vorletzte Karte legst. Vergisst du es und jemand erwischt dich, ziehst du 2 Karten.</li><li><b>Einwerfen</b> (abschaltbar): Hast du genau die gleiche Karte wie die oberste, also gleiche Farbe und gleiche Zahl oder gleiches Zeichen, darfst du sie sofort legen, auch wenn du nicht dran bist. Danach geht es bei dir weiter. Schwarze Karten kann man nicht einwerfen.</li></ul>`,
+ rules:`<ul><li>Lege eine Karte mit gleicher Farbe, gleicher Zahl oder gleichem Zeichen. Eine Farbwahl passt immer.</li><li>Passt nichts, zieh eine Karte. Passt sie, darfst du sie gleich legen.</li><li><b>Aussetzen:</b> Der Nächste ist nicht dran. <b>Richtungswechsel:</b> Es geht andersherum, zu zweit bist du gleich noch mal dran.</li><li><b>+2 und +4:</b> Der Nächste zieht und setzt aus.</li><li><b>Mau!</b> Tippe den Knopf, <i>bevor</i> du deine vorletzte Karte legst. Vergisst du es und jemand erwischt dich, ziehst du 2 Karten.</li><li><b>Einwerfen</b> (abschaltbar): Hast du genau die gleiche Karte wie die oberste, also gleiche Farbe und gleiche Zahl oder gleiches Zeichen, darfst du sie sofort legen, auch wenn du nicht dran bist. Danach geht es normal weiter: Wer dran war, bleibt dran. Eine eingeworfene +2 oder ein Aussetzen trifft die Person, die gerade dran ist. Schwarze Karten kann man nicht einwerfen.</li></ul>`,
  chip(g,s){const n=g.hands[s].length;return{warn:n===1,html:`${n} ${n===1?'Karte':'Karten'}`}},
  table(g,me,ui){const my=g.turn===me&&g.win==null,can=my&&!g.drew,p=g.pile.slice(-4);
   return`<div class="lie"><button class="stackbtn ${can&&!this.moves(g,me).some(m=>m.t==='play')?'go':''}" data-a="card" data-t="draw" aria-label="Karte ziehen" ${can?'':'disabled'}><span class="deck3" data-spot="deck">${BACK}</span></button>
@@ -270,7 +271,7 @@ GAMES.mau={
   if(m.t==='say')return`${w}: Mau!`;if(m.t==='catch')return`${w} hat ${N(a.open)} erwischt. Strafe: 2 Karten, weil das Mau fehlte.`;
   if(m.t==='pass')return`${w}: Karte behalten.`;if(m.t==='draw')return`${w} zieht ${k(got(m.s))}.`;
   let t=`${w}${a.turn!==m.s?' wirft ein':''}: ${mauName(m.c)}${m.col?', gewünscht ist '+COL[m.col]:''}.`;if(b.win!=null)return t;
-  const nx=(m.s+b.dir+a.n)%a.n;if(m.c[1]==='S'||m.c[1]==='R'&&a.n===2)t+=` ${N(nx)} setzt aus.`;
+  const nx=a.turn!==m.s?a.turn:(m.s+b.dir+a.n)%a.n;if(m.c[1]==='S'||m.c[1]==='R'&&a.n===2)t+=` ${N(nx)} setzt aus.`;
   if(m.c==='A')t+=' Alle anderen ziehen 5.';if(m.c==='L')t+=` Nur noch 1 Karte übrig!`;if(m.c==='X')t+=` ${N(a.hands.findIndex((h,i)=>i!==m.s&&b.hands[m.s].length===h.length&&h.every((c,j)=>c===b.hands[m.s][j])))} muss die Hand hergeben!`;
   if('FNZ'.includes(m.c)||m.c[1]==='D')t+=b.pend?` ${b.pend} Karten drohen.`:` ${N(nx)} zieht ${got(nx)} und setzt aus.`;
   if(m.say&&b.hands[m.s].length===1)t+=' Mau!';return t},
